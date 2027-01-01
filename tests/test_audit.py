@@ -63,14 +63,54 @@ class HtmlTests(unittest.TestCase):
             ("css-physical-property", 1), ("css-physical-value", 4),
         ])
 
-    def test_only_real_style_blocks_are_audited(self):
+    def test_real_style_attributes_and_blocks_follow_source_order(self):
         source = ('<!-- <style>a { left: 0 }</style> -->\n'
                   '<script>const s = "<style>a { right: 0 }</style>";</script>\n'
                   '<p style="margin-left: 1px">Example</p>\n'
                   '<style>a { padding-right: 1rem }</style>')
         self.assertEqual([(f.rule, f.line) for f in audit_html(source)], [
-            ("css-physical-property", 4),
+            ("css-physical-property", 3), ("css-physical-property", 4),
         ])
+
+    def test_inline_style_suggestions(self):
+        findings = audit_html('<div style="margin-left:1rem; text-align:right">Example</div>')
+        self.assertEqual([(f.rule, f.line) for f in findings], [
+            ("css-physical-property", 1), ("css-physical-value", 1),
+        ])
+        self.assertIn("margin-inline-start", findings[0].suggestion)
+        self.assertIn("text-align: end", findings[1].suggestion)
+
+    def test_inline_styles_use_opening_element_lines(self):
+        source = ('<html lang="ar" style="right:0">\n<div\n'
+                  '  STYLE="text-align:left;\n margin:0 1px 0 2px">Example</div>\n'
+                  '<br style="float:right" />\n<p style=left:1em>')
+        self.assertEqual([(f.rule, f.line) for f in audit_html(source)], [
+            ("html-rtl-dir", 1), ("css-physical-property", 1),
+            ("css-physical-value", 2), ("css-physical-shorthand", 2),
+            ("css-physical-value", 5), ("css-physical-property", 6),
+        ])
+
+    def test_first_inline_style_wins_even_if_empty(self):
+        for first in ('style', 'STYLE=""', 'style="margin-inline-start:1px; text-align:end"'):
+            with self.subTest(first=first):
+                self.assertEqual(audit_html(f'<p {first} style="right:0">'), [])
+        finding, = audit_html('<p STYLE="float:left" style="right:0">')
+        self.assertIn("float: inline-start", finding.suggestion)
+
+    def test_inline_css_delimiters_and_lookalikes(self):
+        source = ('<p style="/* left:0 */ content:&quot;}; right:0; {&quot;; '
+                  'background:url(data:image/png;base64,abc); text-align:&quot;right&quot;; '
+                  'padding-left:calc(1em + 2px)">')
+        finding, = audit_html(source)
+        self.assertIn("padding-inline-start", finding.suggestion)
+
+    def test_style_attribute_lookalikes_are_ignored(self):
+        example = '<p style="left:0">'
+        for tag in ("script", "textarea", "title", "xmp", "iframe", "noembed", "noframes"):
+            with self.subTest(tag=tag):
+                self.assertEqual(audit_html(f'<{tag}>{example}</{tag}>'), [])
+        self.assertEqual(audit_html(f'<!-- {example} --><div data-style="left:0">'), [])
+        self.assertEqual(audit_html('<code>&lt;p style="left:0"&gt;</code>'), [])
 
     def test_style_type_selects_css_only(self):
         for attribute in ('', ' type', ' type=""', ' type="text/css"', ' TYPE="Text/CsS"'):

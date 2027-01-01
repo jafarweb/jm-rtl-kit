@@ -37,13 +37,14 @@ For continuous integration, see the [GitHub Actions example](examples/ci/README.
 - CSS: selected physical-side properties (margin, padding, border, position, corner and scroll offsets) and left/right values of text-align, float and clear. Suggested alternatives assume horizontal writing mode and a layout intended to follow reading direction.
 - CSS: asymmetric four-value shorthands such as `padding: 0 1rem 0 2rem` (margin, padding, inset, scroll-margin/padding, border-width/style/color). Review logical block/inline equivalents if the sides should follow reading direction. Symmetric and shorter shorthands are skipped; tokens are compared textually, not by computed equivalence. Dynamic substitutions (var/env/attr) and masked strings or escapes are skipped.
 - The same checks apply to HTML `<style>` blocks with an omitted or empty `type` or with `type="text/css"` (ASCII case-insensitive). Findings use the HTML line numbers, including in fragments.
+- Python also checks declarations in the first `style` attribute on each element. All hints for that attribute use the line where the opening tag starts, even if the tag or value spans several lines.
 - Files: supports local UTF-8 HTML/HTM and CSS (up to 1 MiB each); JSON includes rule, line, explanation and suggestion. Paths and file content are not sent anywhere.
 
 Default exit status is 0 even with hints. With `--fail-on-findings`, status 1 means hints were found. Status 2 means at least one input couldn't be processed (or CLI misuse). Errors do not hide results for other valid files already processed; a global scan limit stops discovery, reading, or reporting; any partial report is marked by an error.
 
 ## Limits
 
-This is a small heuristic checker, not a standards validator or a full CSS/HTML parser. It does not load linked CSS, inspect inline `style` attributes, compute cascades, evaluate script/templates, parse CSS escapes or custom-property brace blocks fully, determine whether physical sides are intentional, or validate complete BCP 47 language tags. HTML fragments have no root-level checks. Explicit `dir="auto"` is respected but not validated. Results can miss real issues or flag intentional physical positioning. Review in both RTL and LTR at mobile and desktop widths; use real assistive technology for accessibility checks.
+The browser edition skips inline `style` attributes. Both editions use source heuristics. They do not load linked CSS, compute cascades, evaluate script/templates, parse CSS escapes or custom-property brace blocks fully, determine whether physical sides are intentional, or validate complete BCP 47 language tags. HTML fragments have no root-level checks. Explicit `dir="auto"` is respected but not validated. Results can miss real issues or flag intentional physical positioning. Review in both RTL and LTR at mobile and desktop widths; use real assistive technology for accessibility checks.
 
 ## Development
 

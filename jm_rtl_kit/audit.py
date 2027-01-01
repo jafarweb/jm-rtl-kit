@@ -59,6 +59,13 @@ def _expected_rtl(lang: str) -> bool:
 
 
 class _DocumentParser(HTMLParser):
+    # Older HTMLParser versions treat tag examples in these text containers
+    # as markup. Only the opening tag can carry an actual style attribute.
+    if not hasattr(HTMLParser, "RCDATA_CONTENT_ELEMENTS"):
+        CDATA_CONTENT_ELEMENTS = HTMLParser.CDATA_CONTENT_ELEMENTS + (
+            "textarea", "title", "xmp", "iframe", "noembed", "noframes",
+        )
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.root = None
@@ -66,15 +73,21 @@ class _DocumentParser(HTMLParser):
         self.style_findings = []
 
     def handle_starttag(self, tag, attrs):
+        line = self.getpos()[0]
+        # HTML keeps the first occurrence, even when it has no value.
+        attributes = {}
+        for name, value in attrs:
+            attributes.setdefault(name, value)
         if tag == "html" and self.root is None:
-            # HTML parsing keeps the first occurrence of a duplicate attribute.
-            root_attrs = {}
-            for name, value in attrs:
-                root_attrs.setdefault(name, value)
-            self.root = (self.getpos()[0], root_attrs)
+            self.root = (line, attributes)
         elif tag == "style":
-            style_type = next((value for name, value in attrs if name == "type"), None)
+            style_type = attributes.get("type")
             self.in_style = not style_type or (style_type.isascii() and style_type.lower() == "text/css")
+
+        if inline := attributes.get("style"):
+            # Treat the declaration list as a CSS block. HTMLParser decodes
+            # character references, so anchor every hint to the opening tag.
+            self.style_findings.extend(replace(f, line=line) for f in audit_css("{" + inline + "}"))
 
     def handle_endtag(self, tag):
         if tag == "style":
@@ -88,7 +101,7 @@ class _DocumentParser(HTMLParser):
 
 
 def audit_html(source: str) -> list[Finding]:
-    """Review the explicit document root and embedded CSS, including style blocks in fragments."""
+    """Review the explicit root, style blocks and inline styles, including in HTML fragments."""
     parser = _DocumentParser()
     parser.feed(source)
     parser.close()
